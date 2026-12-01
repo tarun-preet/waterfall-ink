@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Network Waterfall Steganography</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 16px/1.5 system-ui, sans-serif;
+      background: #111820;
+      color: #e8f1f5;
+    }
+    body { margin: 0; }
+    main { max-width: 42rem; margin: 4rem auto; padding: 0 1.25rem; }
+    h1 { font-size: clamp(1.75rem, 5vw, 2.5rem); line-height: 1.15; }
+    ol { padding-left: 1.3rem; margin-bottom: 2rem; color: #c0cfd9; }
+    li + li { margin-top: .35rem; }
+    .controls { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem; }
+    label { display: grid; gap: .25rem; }
+    input, textarea, button {
+      box-sizing: border-box;
+      border: 1px solid #526779;
+      border-radius: .45rem;
+      padding: .55rem .7rem;
+      background: #1d2935;
+      color: inherit;
+      font: inherit;
+    }
+    #text { width: 7.5rem; }
+    button { background: #71e0bc; color: #0e251e; font-weight: 700; cursor: pointer; }
+    button.secondary { background: #1d2935; color: inherit; }
+    button:disabled { opacity: .65; cursor: wait; }
+    details { margin: 1.25rem 0; }
+    summary { width: fit-content; cursor: pointer; }
+    textarea { width: 100%; font-family: ui-monospace, monospace; }
+    .preview {
+      display: inline-grid;
+      grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr));
+      gap: 2px;
+      width: min(100%, calc(var(--columns, 1) * 1.05rem));
+      margin-top: 1rem;
+    }
+    .preview span { aspect-ratio: 1; background: #243442; border-radius: 2px; }
+    .preview .on { background: #71e0bc; }
+    .hint, #status { color: #c0cfd9; }
+    #status[data-error] { color: #ffb9a9; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Network Waterfall Steganography</h1>
+    <ol>
+      <li>Open Chrome DevTools and select <strong>Network</strong>.</li>
+      <li>In Network settings, turn on <strong>Show overview</strong> and use <strong>No throttling</strong>.</li>
+      <li>Clear the network log, then click <strong>Paint in Network Tab</strong>.</li>
+    </ol>
+
+    <form id="paint-form">
+      <div class="controls">
+        <label>Text
+          <input id="text" type="text" value="HI" maxlength="6" autocomplete="off" spellcheck="false">
+        </label>
+        <button id="paint" type="submit">Paint in Network Tab</button>
+      </div>
+      <details id="art-panel">
+        <summary>Custom pixel art</summary>
+        <label for="art">Enter 7 rows of 0s and 1s with the same width, up to 35 columns.</label>
+        <textarea id="art" rows="7" spellcheck="false" aria-describedby="art-help"></textarea>
+        <small id="art-help" class="hint">Open this panel and fill the box to paint your own grid.</small>
+      </details>
+      <details>
+        <summary>Connection timing demo</summary>
+        <p class="hint">Compare timing across 127.0.0.1 and localhost. Chrome may place these requests on different rows.</p>
+        <button id="timing-demo" class="secondary" type="button">Run Two-Host Demo</button>
+      </details>
+    </form>
+
+    <div id="preview" class="preview" aria-hidden="true"></div>
+    <p id="status" role="status"></p>
+  </main>
+
+  <script>
+    const FONT = {
+      A: "01110 10001 10001 11111 10001 10001 10001",
+      B: "11110 10001 10001 11110 10001 10001 11110",
+      C: "01111 10000 10000 10000 10000 10000 01111",
+      D: "11110 10001 10001 10001 10001 10001 11110",
+      E: "11111 10000 10000 11110 10000 10000 11111",
+      F: "11111 10000 10000 11110 10000 10000 10000",
+      G: "01111 10000 10000 10111 10001 10001 01111",
+      H: "10001 10001 10001 11111 10001 10001 10001",
+      I: "11111 00100 00100 00100 00100 00100 11111",
+      J: "00111 00010 00010 00010 00010 10010 01100",
+      K: "10001 10010 10100 11000 10100 10010 10001",
+      L: "10000 10000 10000 10000 10000 10000 11111",
+      M: "10001 11011 10101 10101 10001 10001 10001",
+      N: "10001 11001 10101 10011 10001 10001 10001",
+      O: "01110 10001 10001 10001 10001 10001 01110",
+      P: "11110 10001 10001 11110 10000 10000 10000",
+      Q: "01110 10001 10001 10001 10101 10010 01101",
+      R: "11110 10001 10001 11110 10100 10010 10001",
+      S: "01111 10000 10000 01110 00001 00001 11110",
+      T: "11111 00100 00100 00100 00100 00100 00100",
+      U: "10001 10001 10001 10001 10001 10001 01110",
+      V: "10001 10001 10001 10001 10001 01010 00100",
+      W: "10001 10001 10001 10101 10101 11011 10001",
+      X: "10001 10001 01010 00100 01010 10001 10001",
+      Y: "10001 10001 01010 00100 00100 00100 00100",
+      Z: "11111 00001 00010 00100 01000 10000 11111",
+      0: "01110 10001 10011 10101 11001 10001 01110",
+      1: "00100 01100 00100 00100 00100 00100 01110",
+      2: "01110 10001 00001 00010 00100 01000 11111",
+      3: "11110 00001 00001 01110 00001 00001 11110",
+      4: "00010 00110 01010 10010 11111 00010 00010",
+      5: "11111 10000 10000 11110 00001 00001 11110",
+      6: "01110 10000 10000 11110 10001 10001 01110",
+      7: "11111 00001 00010 00100 01000 01000 01000",
+      8: "01110 10001 10001 01110 10001 10001 01110",
+      9: "01110 10001 10001 01111 00001 00001 01110",
+      " ": "00000 00000 00000 00000 00000 00000 00000",
+    };
+
+    const ROWS = 7;
+    const OVERVIEW_PIXEL_MS = 42;
+    const OVERVIEW_END_CAP_MS = 22;
+    const OVERVIEW_SCALE_MS = 2200;
+    // Keep all seven rows within the Overview's visible connection bands.
+    const BANDS_PER_ROW = 2;
+    const TWO_HOST_PIXEL_MS = 320;
+    const TWO_HOST_ROW_STAGGER_MS = 18;
+    const TWO_HOSTS = ["http://127.0.0.1:8000", "http://localhost:8000"];
+    const ROW_HOSTS = Array.from({ length: ROWS }, (_, row) =>
+      Array.from({ length: BANDS_PER_ROW }, (_, band) =>
+        `http://row${row + 1}-band${band + 1}.localhost:8000`
+      )
+    );
+
+    const form = document.querySelector("#paint-form");
+    const textInput = document.querySelector("#text");
+    const artPanel = document.querySelector("#art-panel");
+    const artInput = document.querySelector("#art");
+    const paintButton = document.querySelector("#paint");
+    const demoButton = document.querySelector("#timing-demo");
+    const preview = document.querySelector("#preview");
+    const status = document.querySelector("#status");
+
+    function textGrid(text) {
+      text = text.trim();
+      if (!/^[a-z0-9 ]{1,6}$/i.test(text)) {
+        throw new Error("Enter up to 6 letters, digits, or spaces.");
+      }
+      const glyphs = Array.from(text.toUpperCase(), char => FONT[char].split(" "));
+      return Array.from({ length: ROWS }, (_, row) => {
+        return glyphs.map(glyph => glyph[row]).join("0");
+      });
+    }
+
+    function readGrid() {
+      if (!artPanel.open || !artInput.value.trim()) return textGrid(textInput.value);
+
+      const grid = artInput.value.trim().split(/\r?\n/).map(row => row.trim());
+      if (grid.length !== ROWS || !grid.every(row =>
+        /^[01]{1,35}$/.test(row) && row.length === grid[0].length
+      )) {
+        throw new Error("Use 7 rows of 0s and 1s with the same width, up to 35 columns.");
+      }
+      return grid;
+    }
+
+    function horizontalRuns(grid, overview) {
+      const pixelMs = overview ? OVERVIEW_PIXEL_MS : TWO_HOST_PIXEL_MS;
+      const rowStagger = overview ? 0 : TWO_HOST_ROW_STAGGER_MS;
+      const endCap = overview ? OVERVIEW_END_CAP_MS : 0;
+      const runs = [];
+      for (const [row, bits] of grid.entries()) {
+        for (const match of bits.matchAll(/1+/g)) {
+          runs.push({
+            row,
+            column: match.index,
+            start: match.index * pixelMs + row * rowStagger,
+            duration: match[0].length * pixelMs - endCap,
+          });
+        }
+      }
+      return runs.sort((a, b) => a.start - b.start);
+    }
+
+    function refreshPreview() {
+      preview.replaceChildren();
+      let grid;
+      try {
+        grid = readGrid();
+      } catch {
+        return;
+      }
+      preview.style.setProperty("--columns", grid[0].length);
+      for (const bit of grid.join("")) {
+        const cell = document.createElement("span");
+        if (bit === "1") cell.className = "on";
+        preview.append(cell);
+      }
+    }
+
+    const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+    async function requestPixel(origin, duration, name) {
+      const query = new URLSearchParams({ duration, mark: name });
+      const response = await fetch(`${origin}/pixel?${query}`, {
+        cache: "no-store",
+        credentials: "omit",
+      });
+      if (!response.ok) {
+        throw new Error(`The pixel request returned HTTP ${response.status}.`);
+      }
+      await response.arrayBuffer();
+    }
+
+    function report(message, isError = false) {
+      status.textContent = message;
+      status.toggleAttribute("data-error", isError);
+    }
+
+    async function paint(overview) {
+      if (paintButton.disabled) return;
+
+      paintButton.disabled = true;
+      demoButton.disabled = true;
+      try {
+        const runs = horizontalRuns(readGrid(), overview);
+        if (runs.length === 0) throw new Error("Set at least one pixel to 1.");
+
+        report(overview ? "Painting the compact drawing…" : "Running the two-host timing demo…");
+        if (overview) {
+          // Prime Chrome's connection bands from top to bottom.
+          for (const [band, origin] of ROW_HOSTS.flat().entries()) {
+            await requestPixel(origin, 0, `setup-${band + 1}`);
+          }
+        }
+
+        const startTime = performance.now() + (overview ? 80 : 0);
+        const starts = new Map();
+        function waitForStart(offset) {
+          if (!starts.has(offset)) {
+            starts.set(offset, sleep(Math.max(0, startTime + offset - performance.now())));
+          }
+          return starts.get(offset);
+        }
+
+        const requests = runs.map(async (run, index) => {
+          const origins = overview
+            ? ROW_HOSTS[run.row]
+            : [TWO_HOSTS[index % TWO_HOSTS.length]];
+          await waitForStart(run.start);
+          const name = `r${run.row + 1}-c${run.column + 1}`;
+          const bars = await Promise.allSettled(
+            origins.map(origin => requestPixel(origin, run.duration, name))
+          );
+          return bars.every(bar => bar.status === "fulfilled");
+        });
+
+        // Chrome fits the full time range to the Overview width. A short
+        // request well after the drawing reserves empty space to its right.
+        const scale = overview
+          ? waitForStart(OVERVIEW_SCALE_MS)
+              .then(() => requestPixel("http://scale.localhost:8000", 0, "scale"))
+              .then(() => true, () => false)
+          : true;
+        const [results, scaled] = await Promise.all([Promise.all(requests), scale]);
+        const failed = results.filter(ok => !ok).length;
+        if (failed) {
+          report(`${failed} of ${runs.length} bars had failed requests. Check the Network log.`, true);
+        } else if (!scaled) {
+          report("The scale marker failed. The drawing may look stretched.", true);
+        } else {
+          report(overview
+            ? "Compact drawing complete. Check the Network Overview."
+            : `Timing demo complete. Sent ${runs.length} requests across both hosts.`);
+        }
+      } catch (error) {
+        const message = error instanceof TypeError
+          ? "Could not reach a loopback host. Open the app in Chrome and check that Uvicorn is running."
+          : error.message;
+        report(message, true);
+      } finally {
+        paintButton.disabled = false;
+        demoButton.disabled = false;
+      }
+    }
+
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      return paint(true);
+    });
+    demoButton.addEventListener("click", () => paint(false));
+
+    textInput.addEventListener("input", refreshPreview);
+    artInput.addEventListener("input", refreshPreview);
+    artPanel.addEventListener("toggle", refreshPreview);
+    refreshPreview();
+  </script>
+</body>
+</html>

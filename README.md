@@ -94,3 +94,7 @@ The setup sequence creates the small staircase visible on the left of the screen
 - The server runs locally on `127.0.0.1:8000`. GitHub Pages can host static files but cannot run the Python backend.
 
 For details on the browser tools, see the [Chrome DevTools Network reference](https://developer.chrome.com/docs/devtools/network/reference/).
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).
